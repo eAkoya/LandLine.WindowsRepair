@@ -20,6 +20,30 @@ HyperToolkit is intended to cover several areas of Windows:
 
 The toolkit is not intended to be a generic “optimiser” or a script that blindly resets every Windows component. Each repair should target a clearly identified problem.
 
+## Repository files
+
+The following table describes the PowerShell scripts currently included in the repository.
+
+| File | Purpose | Changes and requirements |
+|---|---|---|
+| `btsys.ps1` | Restarts the Windows Bluetooth Support Service (`bthserv`). | Requires Administrator. Stops and starts the service; does not remove paired devices or reinstall drivers. Bluetooth functions may be briefly interrupted. |
+| `dismsys.ps1` | Runs DISM component-store repair (`/Online /Cleanup-Image /RestoreHealth`). | Requires Administrator. Repairs the Windows component store and reports the DISM exit code; code 3010 means a restart is required. |
+| `ethsys.ps1` | Lists physical non-wireless network adapters and restarts the adapter selected by the user. | Requires Administrator and confirmation. The selected Ethernet/network connection is temporarily interrupted. It does not intentionally change IP or DNS settings. |
+| `gpusys.ps1` | Sends the Windows graphics reset shortcut, `Win + Ctrl + Shift + B`. | Does not require Administrator. The display may flicker or briefly go blank. It does not reinstall drivers or change GPU tuning settings. |
+| `netsys.ps1` | Flushes the DNS resolver cache and requests DHCP lease renewal with `ipconfig`. | Requires Administrator and confirmation. DHCP renewal may briefly interrupt connectivity; static IP configuration is not changed by DHCP renewal. |
+| `sfcsys.ps1` | Runs System File Checker (`sfc /scannow`). | Requires Administrator. Scans protected Windows system files and attempts repairs; review the command output for the detailed result. |
+| `smsys.ps1` | Resets selected Windows Mobile Hotspot settings stored under the `icssvc` service registry key. | Requires Administrator. Exports the registry key to `icssvc-backup.reg` on the Desktop, stops `icssvc`, removes three targeted values, and starts the service again. |
+| `varsys.ps1` | Sets the machine-level `SystemRepair` environment variable to the full path of `varsys.ps1`. | Requires Administrator and must be run as a saved script file. The variable is written to the machine environment and also set in the current PowerShell process. |
+| `wifisys.ps1` | Lists physical Wi-Fi adapters and restarts the adapter selected by the user. | Requires Administrator and confirmation. The selected Wi-Fi connection is temporarily interrupted. Saved Wi-Fi profiles and passwords are not intentionally changed. |
+
+### Script selection notes
+
+- Use `wifisys.ps1` or `ethsys.ps1` to restart one selected physical adapter. These scripts ask which adapter to act on and require confirmation.
+- Use `netsys.ps1` for DNS-cache cleanup and DHCP renewal; it is not the same as restarting an adapter or resetting the complete Windows network stack.
+- Use `gpusys.ps1` for the same graphics recovery shortcut that can be pressed manually. It sends the key combination to the active Windows session.
+- Use `smsys.ps1` only when troubleshooting Windows Mobile Hotspot. Its registry backup is a precaution, not an automatic rollback.
+- The scripts are independent. Do not run several repair scripts simultaneously, and save open work before restarting a service or network adapter.
+
 ## Design principles
 
 1. **Diagnose before repairing.** Prefer read-only checks before applying changes.
