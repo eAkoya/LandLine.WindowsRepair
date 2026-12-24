@@ -44,6 +44,16 @@ The following table describes the PowerShell scripts currently included in the r
 - Use `smsys.ps1` only when troubleshooting Windows Mobile Hotspot. Its registry backup is a precaution, not an automatic rollback.
 - The scripts are independent. Do not run several repair scripts simultaneously, and save open work before restarting a service or network adapter.
 
+## VR tools and resources
+
+This section collects external tools related to virtual reality and PCVR streaming. These are resource links, not repair scripts.
+
+| Resource | Link | Description |
+|---|---|---|
+| **RinCast** | [GitHub repository](https://github.com/TheReal-Flo/RinCast) | Free, open-source PC-to-headset streaming project for supported Meta Quest and PICO devices. The repository includes installation instructions and releases. |
+| **Virtual Desktop** | [Official website](https://www.vrdesktop.net/) · [Meta Quest Store](https://www.meta.com/experiences/virtual-desktop/2017050365004772/) | Wireless PC desktop and PCVR streaming application. Check the official requirements and supported headset list before installing. |
+| **Asere (DProjects)** | [DProjects website](https://dprojects.org/) · [Asere guide](https://dprojects.org/docs/asere/) | Windows utility for system settings, gaming-related tools, hardware monitoring and an FPS overlay. Review each setting before applying it. |
+
 ## Design principles
 
 1. **Diagnose before repairing.** Prefer read-only checks before applying changes.
