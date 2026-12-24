@@ -1,4 +1,4 @@
-# HyperRoom — Windows Mobile Hotspot Fix Toolkit
+# HyperToolkit — Windows Fix Toolkit
 
 A small PowerShell toolkit for investigating and troubleshooting Windows Mobile Hotspot and Internet Connection Sharing (ICS) issues.
 
