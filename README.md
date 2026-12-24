@@ -1,98 +1,139 @@
-# HyperToolkit — Windows Fix Toolkit
+# HyperToolkit — Windows Repair Toolkit
 
-A small PowerShell toolkit for investigating and troubleshooting Windows Mobile Hotspot and Internet Connection Sharing (ICS) issues.
+**HyperToolkit** is a collection of PowerShell tools and documented procedures for diagnosing and repairing common Windows components. The goal is to keep troubleshooting tasks organised in one place, with focused scripts for each subsystem instead of one large script that changes everything.
 
-> **Important:** This toolkit documents a troubleshooting workaround observed on one Windows installation. It is not an official Microsoft repair utility, and resetting the registry settings may not fix every Mobile Hotspot problem.
+> **Status:** The repository is being expanded. The README describes the project's scope and safety principles; a feature is only available when its corresponding script or guide is present in the repository.
 
-## Contents
+## Project scope
 
-- `Reset-MobileHotspot.ps1` — backs up the Mobile Hotspot registry settings, removes selected settings, and restarts the Internet Connection Sharing service.
-- `WiFi-Diagnostics.ps1` — collects read-only information about Wi-Fi adapters, drivers, services, network configuration, and WLAN events.
+HyperToolkit is intended to cover several areas of Windows:
 
-## Observed issue
+| Area | Intended tasks |
+|---|---|
+| **Wi-Fi and networking** | Diagnose adapters, drivers, connectivity, IP configuration, WLAN services, and common network-stack problems. |
+| **Mobile Hotspot** | Diagnose Windows Mobile Hotspot and Internet Connection Sharing (ICS), inspect relevant services, and provide a backed-up reset procedure when appropriate. |
+| **Bluetooth** | Diagnose Bluetooth adapters, driver status, pairing-related services, and common connection problems. |
+| **GPU / graphics** | Help recover from graphics-driver or display problems, including carefully restarting the graphics stack or reinitialising a selected display adapter where supported. |
+| **Windows system files** | Run and report the results of DISM and System File Checker (SFC) repairs. |
+| **Windows services** | Inspect service status and perform targeted restarts of services associated with a specific repair. |
+| **Diagnostics** | Collect relevant system, device, driver, event-log, and network information to help identify the cause before making changes. |
 
-The Windows Mobile Hotspot feature may fail to start or behave inconsistently when its Internet Connection Sharing configuration becomes invalid or stuck.
+The toolkit is not intended to be a generic “optimiser” or a script that blindly resets every Windows component. Each repair should target a clearly identified problem.
 
-The relevant service is:
+## Design principles
 
-- Service name: `icssvc`
-- Display name: Internet Connection Sharing (ICS)
+1. **Diagnose before repairing.** Prefer read-only checks before applying changes.
+2. **Separate tasks.** Keep Wi-Fi, Bluetooth, Mobile Hotspot, GPU, and system-file operations in focused scripts.
+3. **Back up before changing configuration.** Registry modifications must have an appropriate backup and restoration instructions.
+4. **Explain the impact.** Scripts should state what they change and what may temporarily disconnect or restart.
+5. **Handle errors.** Check command exit codes and service availability; report partial failures clearly.
+6. **Ask before disruptive actions.** Reboots, forced application closure, driver removal, and other disruptive operations must not happen silently.
+7. **Use least privilege.** Request administrator permissions only when the operation requires them.
+8. **Avoid unsupported assumptions.** Windows editions, builds, hardware, and driver packages differ. A repair must not assume every system has the same devices or services.
 
-The settings investigated by this toolkit are stored under:
+## Repair areas
+
+### Wi-Fi and network connectivity
+
+Diagnostics may include:
+
+```powershell
+netsh wlan show drivers
+netsh wlan show interfaces
+ipconfig /all
+Get-NetAdapter
+Get-NetIPConfiguration
+Get-Service -Name WlanSvc
+```
+
+A repair procedure should identify the affected adapter and distinguish between a Wi-Fi radio/driver issue, DHCP or IP configuration issue, DNS issue, and general connectivity problem. Network resets can remove custom configuration, so they should be a later step rather than the default action.
+
+### Windows Mobile Hotspot
+
+Mobile Hotspot uses Windows networking components, including Internet Connection Sharing (ICS). The service names commonly involved are:
+
+- `icssvc` — Internet Connection Sharing (ICS) service.
+- `SharedAccess` — Internet Connection Sharing service.
+
+A previously investigated configuration location is:
 
 ```text
 HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\icssvc\Settings
 ```
 
-## Reset workaround
+A targeted reset may be useful in some cases, but registry values should only be changed after exporting the relevant key and explaining how to restore it. Do not remove settings simply because they exist.
 
-The reset script performs the following operations:
+### Bluetooth
 
-1. Checks that PowerShell is running with administrator privileges.
-2. Exports the `icssvc\Settings` registry key to a backup file on the current user's Desktop:
-   `icssvc-backup.reg`.
-3. Removes these values from the settings key:
-   - `PrivateConnectionSettings`
-   - `PreferredPublicInterface`
-   - `PublicConnectionSettings`
-4. Restarts the `icssvc` service so Windows can recreate or reload the relevant configuration.
+Bluetooth troubleshooting should start with adapter and driver detection, device status, and relevant Windows services. Useful read-only checks include:
 
-Run PowerShell as Administrator, change to the directory containing the script, and execute:
+```powershell
+Get-PnpDevice -Class Bluetooth
+Get-Service -Name bthserv
+Get-CimInstance Win32_PnPSignedDriver |
+    Where-Object { $_.DeviceClass -eq "BLUETOOTH" }
+```
+
+Pairing data, device registrations, and drivers should not be deleted automatically. Removing a device or driver may require pairing it again or reinstalling the correct vendor driver.
+
+### GPU and graphics
+
+Graphics troubleshooting may include checking the display adapter, driver version, device status, and relevant system events. On supported Windows versions, the keyboard shortcut **Win + Ctrl + Shift + B** asks Windows to reset the graphics driver/display stack. The screen may briefly flicker or go blank and a sound may play.
+
+This shortcut is a user-triggered recovery option, not a substitute for diagnosing a failing GPU or reinstalling a faulty driver. Device disable/enable operations and driver removal can interrupt displays and should require explicit confirmation. Never automatically uninstall a graphics driver as a first step.
+
+### Windows system files: DISM and SFC
+
+DISM and SFC are separate repair operations and should report their exit codes and results.
+
+DISM example:
+
+```powershell
+DISM.exe /Online /Cleanup-Image /RestoreHealth
+$LASTEXITCODE
+```
+
+SFC example:
+
+```powershell
+sfc.exe /scannow
+$LASTEXITCODE
+```
+
+A successful command exit code does not always explain the full scan result; users should also read the messages printed by the tools. DISM may return exit code `3010` to indicate success with a restart required.
+
+## Running scripts
+
+When a script is added to the repository, its own section should document:
+
+- What issue it addresses.
+- Whether it is diagnostic-only or makes changes.
+- Required permissions and supported Windows versions.
+- Exactly what it changes.
+- How to back up and restore affected settings.
+- Expected output, exit codes, and known limitations.
+
+Review scripts before running them. If a script requires an elevated PowerShell session, open PowerShell using **Run as administrator** and execute only the script relevant to the problem.
+
+For a one-session execution-policy change, a command may use:
 
 ```powershell
 Set-ExecutionPolicy -Scope Process Bypass
-.\Reset-MobileHotspot.ps1
 ```
 
-The execution-policy change applies only to the current PowerShell process. Review the script before running it.
+This changes the policy only for the current PowerShell process. It does not make an untrusted script safe.
 
-### Restore the registry backup
+## Privacy and safety
 
-If you need to restore the exported settings, use the backup created on the Desktop:
+- Review diagnostic output before posting or sharing it. It may contain usernames, computer names, device identifiers, network names, IP addresses, or event details.
+- Do not publish registry exports, private network information, or personal system logs in public issues.
+- Save open work before restarting drivers, services, or Windows.
+- Do not force-close applications or restart the computer without warning and confirmation.
+- Do not run multiple repair scripts simultaneously unless their documentation explicitly says that this is supported.
+- Create a restore point or an appropriate backup before high-impact system changes when possible.
 
-```powershell
-reg.exe import "$env:USERPROFILE\Desktop\icssvc-backup.reg"
-```
+## Compatibility and disclaimer
 
-Then restart Windows, or restart the relevant service if appropriate. Importing the backup replaces the values represented in that file; make sure it is the backup created before the reset.
+Windows features and service names vary by Windows version, edition, hardware, and driver. Some commands may return no results if a device or feature is absent, disabled, or unsupported. Scripts should detect these conditions and explain them instead of treating every missing component as a fault.
 
-## Wi-Fi diagnostics
-
-The diagnostic script is intended to collect information without changing network or registry settings.
-
-Run it from an elevated PowerShell window:
-
-```powershell
-Set-ExecutionPolicy -Scope Process Bypass
-.\WiFi-Diagnostics.ps1
-```
-
-Useful built-in commands for manual investigation include:
-
-```powershell
-netsh wlan show drivers
-netsh wlan show interfaces
-netsh wlan show hostednetwork
-ipconfig /all
-Get-NetAdapter
-Get-Service -Name SharedAccess,icssvc
-Get-WinEvent -LogName "Microsoft-Windows-WLAN-AutoConfig/Operational" -MaxEvents 30
-```
-
-Some commands may return no information when a feature is unsupported, disabled, or unavailable on the current Windows build. The legacy `netsh wlan show hostednetwork` output may also be empty on systems using the newer Mobile Hotspot implementation.
-
-## Safety notes
-
-- Run scripts only after reading their contents and understanding the changes.
-- Administrator privileges are required for registry and service operations.
-- The reset script changes only the named values under the `icssvc\Settings` key; it does not reset all networking settings.
-- Exporting the registry key before changing it provides a way to restore the saved values.
-- Do not share diagnostic output publicly without reviewing it. It may contain computer names, adapter identifiers, network names, IP addresses, and other information about your network.
-- If the hotspot is working, do not run the reset script as routine maintenance.
-- This project is provided as-is, without warranty. Make sure important work is saved before restarting services or Windows.
-
-## Environment and compatibility
-
-The workaround was documented while investigating Windows Mobile Hotspot / ICS behaviour on a Windows 11-based system. Service availability, registry layout, and command output can vary between Windows versions and builds.
-
-This toolkit is community troubleshooting material. It is not affiliated with or endorsed by Microsoft.
+HyperToolkit is an independent community project. It is not affiliated with or endorsed by Microsoft. Use it at your own risk; no repair is guaranteed to resolve every hardware, driver, or Windows configuration issue.
