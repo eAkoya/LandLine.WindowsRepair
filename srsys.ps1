@@ -1,62 +1,52 @@
-﻿# srsys.ps1
-# Performs the remaining system-repair setup and service refresh.
-# Restart is confirmation-based and does not forcibly close applications.
-$ErrorActionPreference = "Stop"
+# srsys.ps1
+# Resets Windows Mobile Hotspot configuration stored by the icssvc service.
+# A registry backup is created on the Desktop before any values are removed.
+$ErrorActionPreference = 'Stop'
 
 $isAdmin = ([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
     [Security.Principal.WindowsBuiltInRole]::Administrator
 )
 if (-not $isAdmin) {
-    Write-Error "Run this script from an elevated PowerShell window (Run as administrator)."
+    Write-Error 'Run this script from an elevated PowerShell window (Run as administrator).'
     exit 1
 }
 
-# Store this script's path in the machine-level SystemRepair environment variable.
-if ([string]::IsNullOrWhiteSpace($PSCommandPath)) {
-    Write-Warning "SystemRepair was not set because this script must be run from a saved .ps1 file."
-}
-else {
-    $scriptPath = [System.IO.Path]::GetFullPath($PSCommandPath)
-    [Environment]::SetEnvironmentVariable("SystemRepair", $scriptPath, "Machine")
-    $env:SystemRepair = $scriptPath
-    Write-Host "SystemRepair path set to: $scriptPath" -ForegroundColor Green
-}
+$reg = 'HKLM\SYSTEM\CurrentControlSet\Services\icssvc\Settings'
+$path = 'HKLM:\SYSTEM\CurrentControlSet\Services\icssvc\Settings'
+$backup = Join-Path ([Environment]::GetFolderPath('Desktop')) 'icssvc-backup.reg'
 
-# Refresh the Windows Mobile Hotspot / Internet Connection Sharing services.
-foreach ($serviceName in @("SharedAccess", "icssvc")) {
-    try {
-        $service = Get-Service -Name $serviceName -ErrorAction Stop
+Write-Host 'Creating registry backup...'
+& reg.exe export $reg $backup /y
+if ($LASTEXITCODE -ne 0) {
+    Write-Error "Registry backup failed (reg.exe exit code $LASTEXITCODE). No settings were changed."
+    exit $LASTEXITCODE
+}
+Write-Host "Backup created: $backup" -ForegroundColor Green
 
-        if ($service.Status -eq "Running") {
-            Restart-Service -Name $serviceName -Force -ErrorAction Stop
-            Write-Host "$serviceName restarted." -ForegroundColor Green
-        }
-        elseif ($service.StartType -ne "Disabled") {
-            Start-Service -Name $serviceName -ErrorAction Stop
-            Write-Host "$serviceName started." -ForegroundColor Green
-        }
-        else {
-            Write-Warning "$serviceName is disabled; it was not changed."
-        }
+try {
+    Write-Host 'Stopping icssvc...'
+    $service = Get-Service -Name 'icssvc' -ErrorAction Stop
+    if ($service.Status -ne 'Stopped') {
+        Stop-Service -Name 'icssvc' -Force -ErrorAction Stop
+        (Get-Service -Name 'icssvc').WaitForStatus('Stopped', [TimeSpan]::FromSeconds(30))
     }
-    catch {
-        Write-Warning "Could not refresh $serviceName`: $($_.Exception.Message)"
-    }
-}
 
-Write-Host ""
-Write-Warning "A restart may help complete the repair. Save your work before continuing."
-$answer = Read-Host "Restart Windows now? (y/N)"
-
-if ($answer -match '^(y|yes)$') {
-    Write-Host "Restarting in 15 seconds. Press Ctrl+C to cancel." -ForegroundColor Yellow
-    Start-Sleep -Seconds 15
-    & shutdown.exe /r /t 0
-    if ($LASTEXITCODE -ne 0) {
-        Write-Error "shutdown.exe failed with exit code $LASTEXITCODE."
-        exit $LASTEXITCODE
+    Write-Host 'Removing Windows Mobile Hotspot settings...'
+    foreach ($valueName in @(
+        'PrivateConnectionSettings',
+        'PreferredPublicInterface',
+        'PublicConnectionSettings'
+    )) {
+        Remove-ItemProperty -Path $path -Name $valueName -ErrorAction SilentlyContinue
+        Write-Host "Processed: $valueName"
     }
+
+    Write-Host 'Starting icssvc...'
+    Start-Service -Name 'icssvc' -ErrorAction Stop
+    Write-Host 'Windows Mobile Hotspot settings reset completed.' -ForegroundColor Green
+    Write-Host "Registry backup: $backup"
 }
-else {
-    Write-Host "Restart cancelled. You can restart Windows later." -ForegroundColor Cyan
+catch {
+    Write-Error "The reset did not complete successfully: $($_.Exception.Message)`nThe registry backup is available at: $backup"
+    exit 1
 }
